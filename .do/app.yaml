@@ -1,0 +1,72 @@
+# DigitalOcean App Platform specification
+# Push this repo to GitHub, then create a new App in DigitalOcean pointing at your repo.
+name: down-the-road
+region: lon
+
+databases:
+  - name: db
+    engine: PG
+    production: false
+
+services:
+  - name: web
+    github:
+      branch: main
+      deploy_on_push: true
+    build_command: npm run build
+    run_command: npm start
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"
+      - key: APP_URL
+        value: "${APP_URL}"
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: "${db.DATABASE_URL}"
+      - key: ADMIN_EMAIL
+        scope: RUN_TIME
+        value: ""
+      - key: OWNER_NOTIFY_EMAIL
+        scope: RUN_TIME
+        value: ""
+      - key: PAYPAL_MODE
+        scope: RUN_TIME
+        value: "sandbox"
+      - key: PAYPAL_CLIENT_ID
+        scope: RUN_TIME
+        type: SECRET
+        value: ""
+      - key: PAYPAL_CLIENT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ""
+      - key: PAYPAL_PLAN_INDIVIDUAL
+        scope: RUN_TIME
+        value: ""
+      - key: PAYPAL_PLAN_GROUP
+        scope: RUN_TIME
+        value: ""
+      - key: PAYPAL_WEBHOOK_ID
+        scope: RUN_TIME
+        value: ""
+      - key: SMTP_HOST
+        scope: RUN_TIME
+        value: ""
+      - key: SMTP_PORT
+        scope: RUN_TIME
+        value: "587"
+      - key: SMTP_USER
+        scope: RUN_TIME
+        value: ""
+      - key: SMTP_PASS
+        scope: RUN_TIME
+        type: SECRET
+        value: ""
+      - key: SMTP_FROM
+        scope: RUN_TIME
+        value: ""
