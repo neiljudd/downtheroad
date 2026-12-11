@@ -28,4 +28,9 @@ export const config = {
     pass: (process.env.SMTP_PASS || "").trim(),
     from: (process.env.SMTP_FROM || "Down the Road <hello@downtheroad.app>").trim(),
   },
+
+  alexa: {
+    clientId: (process.env.ALEXA_CLIENT_ID || "down-the-road-alexa").trim(),
+    clientSecret: (process.env.ALEXA_CLIENT_SECRET || "").trim(),
+  },
 };

@@ -70,3 +70,10 @@ services:
       - key: SMTP_FROM
         scope: RUN_TIME
         value: ""
+      - key: ALEXA_CLIENT_ID
+        scope: RUN_TIME
+        value: "down-the-road-alexa"
+      - key: ALEXA_CLIENT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ""

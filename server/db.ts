@@ -30,9 +30,25 @@ export interface SessionRecord {
   createdAt: string;
 }
 
+export interface OAuthCodeRecord {
+  code: string;
+  userId: string;
+  redirectUri: string;
+  expiresAt: string;
+}
+
+export interface OAuthTokenRecord {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  expiresAt: string;
+}
+
 type LocalStore = {
   users: UserRecord[];
   sessions: SessionRecord[];
+  oauthCodes: OAuthCodeRecord[];
+  oauthTokens: OAuthTokenRecord[];
 };
 
 const LOCAL_DB_PATH = path.resolve(process.cwd(), "data", "local-db.json");
@@ -45,16 +61,18 @@ function usePostgres(): boolean {
 function readLocal(): LocalStore {
   try {
     if (!fs.existsSync(LOCAL_DB_PATH)) {
-      return { users: [], sessions: [] };
+      return { users: [], sessions: [], oauthCodes: [], oauthTokens: [] };
     }
     const raw = fs.readFileSync(LOCAL_DB_PATH, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalStore>;
     return {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+      oauthCodes: Array.isArray(parsed.oauthCodes) ? parsed.oauthCodes : [],
+      oauthTokens: Array.isArray(parsed.oauthTokens) ? parsed.oauthTokens : [],
     };
   } catch {
-    return { users: [], sessions: [] };
+    return { users: [], sessions: [], oauthCodes: [], oauthTokens: [] };
   }
 }
 
@@ -120,6 +138,20 @@ export async function initDb(): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_users_paypal_sub ON users(paypal_subscription_id);
+
+    CREATE TABLE IF NOT EXISTS oauth_codes (
+      code TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      redirect_uri TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS oauth_tokens (
+      access_token TEXT PRIMARY KEY,
+      refresh_token TEXT UNIQUE NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
   `);
 
   console.log("[db] Connected to PostgreSQL and verified schema.");
@@ -318,4 +350,116 @@ export async function deleteSession(token: string): Promise<void> {
   const store = readLocal();
   store.sessions = store.sessions.filter((s) => s.token !== token);
   writeLocal(store);
+}
+
+export async function createOAuthCode(userId: string, redirectUri: string): Promise<string> {
+  const code = crypto.randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+  if (pool) {
+    await pool.query(
+      "INSERT INTO oauth_codes (code, user_id, redirect_uri, expires_at) VALUES ($1, $2, $3, $4)",
+      [code, userId, redirectUri, expiresAt]
+    );
+    return code;
+  }
+
+  const store = readLocal();
+  store.oauthCodes.push({ code, userId, redirectUri, expiresAt });
+  writeLocal(store);
+  return code;
+}
+
+export async function consumeOAuthCode(
+  code: string,
+  redirectUri: string
+): Promise<string | null> {
+  if (!code) return null;
+  if (pool) {
+    const res = await pool.query(
+      `DELETE FROM oauth_codes
+       WHERE code = $1 AND redirect_uri = $2 AND expires_at > NOW()
+       RETURNING user_id`,
+      [code, redirectUri]
+    );
+    return res.rows[0]?.user_id ? String(res.rows[0].user_id) : null;
+  }
+
+  const store = readLocal();
+  const idx = store.oauthCodes.findIndex(
+    (c) =>
+      c.code === code &&
+      c.redirectUri === redirectUri &&
+      new Date(c.expiresAt).getTime() > Date.now()
+  );
+  if (idx === -1) return null;
+  const [found] = store.oauthCodes.splice(idx, 1);
+  writeLocal(store);
+  return found.userId;
+}
+
+export async function createOAuthTokens(userId: string): Promise<OAuthTokenRecord> {
+  const record: OAuthTokenRecord = {
+    accessToken: crypto.randomBytes(32).toString("hex"),
+    refreshToken: crypto.randomBytes(32).toString("hex"),
+    userId,
+    expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+  };
+
+  if (pool) {
+    await pool.query(
+      `INSERT INTO oauth_tokens (access_token, refresh_token, user_id, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [record.accessToken, record.refreshToken, record.userId, record.expiresAt]
+    );
+    return record;
+  }
+
+  const store = readLocal();
+  store.oauthTokens.push(record);
+  writeLocal(store);
+  return record;
+}
+
+export async function findUserByOAuthAccessToken(accessToken: string): Promise<UserRecord | null> {
+  if (!accessToken) return null;
+  if (pool) {
+    const res = await pool.query(
+      `SELECT u.* FROM oauth_tokens t
+       JOIN users u ON u.id = t.user_id
+       WHERE t.access_token = $1 AND t.expires_at > NOW()
+       LIMIT 1`,
+      [accessToken]
+    );
+    return res.rows[0] ? mapPgUser(res.rows[0]) : null;
+  }
+
+  const store = readLocal();
+  const token = store.oauthTokens.find(
+    (t) => t.accessToken === accessToken && new Date(t.expiresAt).getTime() > Date.now()
+  );
+  if (!token) return null;
+  return store.users.find((u) => u.id === token.userId) ?? null;
+}
+
+export async function rotateOAuthRefreshToken(
+  refreshToken: string
+): Promise<OAuthTokenRecord | null> {
+  if (!refreshToken) return null;
+  if (pool) {
+    const res = await pool.query(
+      "DELETE FROM oauth_tokens WHERE refresh_token = $1 RETURNING user_id",
+      [refreshToken]
+    );
+    const userId = res.rows[0]?.user_id ? String(res.rows[0].user_id) : null;
+    if (!userId) return null;
+    return createOAuthTokens(userId);
+  }
+
+  const store = readLocal();
+  const idx = store.oauthTokens.findIndex((t) => t.refreshToken === refreshToken);
+  if (idx === -1) return null;
+  const [old] = store.oauthTokens.splice(idx, 1);
+  writeLocal(store);
+  return createOAuthTokens(old.userId);
 }

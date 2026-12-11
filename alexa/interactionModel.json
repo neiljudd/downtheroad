@@ -1,0 +1,71 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "down the road",
+      "intents": [
+        {
+          "name": "PlayRoundIntent",
+          "slots": [],
+          "samples": [
+            "play today's round",
+            "read a story",
+            "tell me a story",
+            "start listening",
+            "play stories"
+          ]
+        },
+        {
+          "name": "TalkAboutIntent",
+          "slots": [],
+          "samples": [
+            "talk about this",
+            "ask a question",
+            "discussion question",
+            "let's chat about that",
+            "what do you think"
+          ]
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "next story",
+            "another one",
+            "play the next one"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "previous story",
+            "go back"
+          ]
+        },
+        {
+          "name": "AMAZON.RepeatIntent",
+          "samples": [
+            "repeat that story",
+            "say that again",
+            "read it again"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}

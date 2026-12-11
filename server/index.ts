@@ -3,6 +3,7 @@ import path from "node:path";
 import bcrypt from "bcryptjs";
 import cookieParser from "cookie-parser";
 import express, { type Request, type Response } from "express";
+import { registerAlexaRoutes } from "./alexa.js";
 import { config } from "./config.js";
 import {
   createSession,
@@ -91,6 +92,8 @@ app.use(cookieParser());
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, paypalConfigured: isPayPalConfigured() });
 });
+
+registerAlexaRoutes(app);
 
 app.post("/api/auth/signup", async (req, res) => {
   try {
